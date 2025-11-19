@@ -1,6 +1,7 @@
 import argparse
 import logging
 import os
+import re
 import time
 
 import coloredlogs
@@ -9,8 +10,14 @@ from dotenv import load_dotenv
 from tenable.nessus import Nessus
 from unidecode import unidecode
 
-load_dotenv()
+load_dotenv(override=True)
 
+SCAN_UUID_DICT = {
+    "basic": "731a8e52-3ea6-a291-ec0a-d2ff0619c19d7bd788d6be818b65",
+    "malware": "d16c51fa-597f-67a8-9add-74d5ab066b49a918400c42a035f7",
+    "web": "c3cbcd46-329f-a9ed-1077-554f8c2af33d0d44f09d736969bf",
+    "advanced": "ad629e16-03b6-8c1d-cef6-ef8c9dd3c658d24bd260ef5f9e66",
+}
 BASIC_SCAN_UUID = "731a8e52-3ea6-a291-ec0a-d2ff0619c19d7bd788d6be818b65"
 
 # Initialize logger
@@ -45,10 +52,14 @@ def main(args):
     # Lower all column names
     data.columns = data.columns.str.lower()
     if "username/password" in data.columns:
-        data[["username", "password"]] = data["username/password"].str.split(args.upd, expand=True)
+        data[["username", "password"]] = data["username/password"].str.split(
+            args.upd, expand=True
+        )
 
-    data["method"] = data["method"].fillna("ssh")  # Default authentication method to ssh
-    data["name"] = data["name"].map(unidecode)
+    data["method"] = data["method"].fillna(
+        "ssh"
+    )  # Default authentication method to ssh
+    data["name"] = data["name"].astype(str).map(unidecode)
 
     folder_id = create_folder(args.name)
     scan_recs = []
@@ -56,11 +67,13 @@ def main(args):
         username = row["username"]
         password = row["password"]
         method = row["method"]
-        ip_list = row["ip"]
+        ip_list = row["ip"].strip()
         scan_name = row["name"] + "-" + ip_list
-        logger.info(f"Creating scan for IPs: {ip_list}")
+        logger.info(f"Creating scan for IP(s): {ip_list}")
 
-        scan_id = create_and_launch_scan(scan_name, ip_list, username, password, method, folder_id)
+        scan_id = create_and_launch_scan(
+            scan_name, ip_list, username, password, method, folder_id, args.type
+        )
         if scan_id:
             scan_recs.append((scan_id, scan_name))
 
@@ -77,6 +90,11 @@ def main(args):
         if not args.no_save:
             download_report(args.name, complete_id, complete_name)
 
+
+def sanitize_string(text):
+    return re.sub(r"[^a-zA-ZM0-9-_\. ]", "_", text)
+
+
 def create_folder(folder_name):
     folders = nessus.folders.list()
     for folder in folders:
@@ -89,7 +107,13 @@ def create_folder(folder_name):
     return new_folder_id
 
 
-def create_and_launch_scan(scan_name, ip_list, username, password, method, folder_id):
+def create_and_launch_scan(
+    scan_name, ip_list, username, password, method, folder_id, scan_type="basic"
+):
+    port = 22
+    if ":" in ip_list:
+        ip_list, port = ip_list.split(":")
+
     # Prepare the credentials based on the authentication method
     if not (username and password):
         credentials = None
@@ -110,7 +134,7 @@ def create_and_launch_scan(scan_name, ip_list, username, password, method, folde
                 }
             }
         }
-    elif method.lower() == "http":
+    elif method.lower() in ["http", "https"]:
         credentials = {
             "add": {
                 "Plaintext Authentication": {
@@ -124,7 +148,24 @@ def create_and_launch_scan(scan_name, ip_list, username, password, method, folde
                 }
             }
         }
+    elif method.lower() == "telnet":
+        credentials = {
+            "add": {
+                "Plaintext Authentication": {
+                    "telnet/rsh/rexec": [
+                        {
+                            "username": username,
+                            "password": password,
+                        }
+                    ]
+                }
+            }
+        }
     elif method.lower() == "windows":
+        domain = ""
+        if "\\" in username:
+            domain, username = username.split("\\", 1)
+            logger.info(f"Detect domain for {ip_list}: {domain}")
         credentials = {
             "add": {
                 "Host": {
@@ -133,7 +174,36 @@ def create_and_launch_scan(scan_name, ip_list, username, password, method, folde
                             "auth_method": "Password",
                             "username": username,
                             "password": password,
-                            "domain": "",
+                            "domain": domain,
+                        }
+                    ]
+                }
+            }
+        }
+    elif method.lower() == "ftp":
+        credentials = {
+            "add": {
+                "Plaintext Authentication": {
+                    "FTP": [
+                        {
+                            "username": username,
+                            "password": password,
+                        }
+                    ]
+                }
+            }
+        }
+    elif method.lower() == "panos":
+        credentials = {
+            "add": {
+                "Miscellaneous": {
+                    "Palo Alto Networks PAN-OS": [
+                        {
+                            "username": username,
+                            "password": password,
+                            "https": "yes",
+                            "verify_ssl": "no",
+                            "port": port,
                         }
                     ]
                 }
@@ -146,12 +216,14 @@ def create_and_launch_scan(scan_name, ip_list, username, password, method, folde
         return None
 
     # Create and launch scan
+    uuid = SCAN_UUID_DICT[scan_type]
     scan = nessus.scans.create(
-        uuid=BASIC_SCAN_UUID,  # Basic scan
+        uuid=uuid,  # Basic scan
         settings={
             "name": scan_name,
             "folder_id": folder_id,
             "text_targets": ip_list,
+            "ssh_port": port,
         },
         credentials=credentials,
     )
@@ -198,9 +270,11 @@ def download_report(output, scan_id, scan_name):
     details = nessus.scans.details(scan_id)
     if details["info"]["status"] == "completed":
         # Download the report
-        report_path = os.path.join(output, f"{scan_name}_report.html")
+        report_path = os.path.join(output, f"{sanitize_string(scan_name)}_report.html")
         with open(report_path, "wb") as f:
-            nessus.scans.export_scan(scan_id, format="html", template_id=template_id, fobj=f)
+            nessus.scans.export_scan(
+                scan_id, format="html", template_id=template_id, fobj=f
+            )
         logger.info(f"Report downloaded: {report_path}")
     else:
         logger.error(f"Scan {scan_name} is not finished yet!")
@@ -214,17 +288,31 @@ if __name__ == "__main__":
         "file", type=str, help="Path to the Excel or CSV file containing credentials."
     )
     parser.add_argument(
-        "--name", "-n", type=str, required=True, help="Name of the Nessus folder to use or create."
+        "--name",
+        "-n",
+        type=str,
+        required=True,
+        help="Name of the Nessus folder to use or create.",
+    )
+    parser.add_argument(
+        "--type",
+        type=str,
+        default="basic",
+        help="Scan type",
     )
     parser.add_argument(
         "--max",
         "-m",
         type=int,
-        default=8,
+        default=5,
         help="Maximum scans to run cocurrently",
     )
     parser.add_argument(
-        "--delimiter", "-d", type=str, default=",", help="CSV delimiter, defaults to ','"
+        "--delimiter",
+        "-d",
+        type=str,
+        default=",",
+        help="CSV delimiter, defaults to ','",
     )
     parser.add_argument(
         "--upd",
