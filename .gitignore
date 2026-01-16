@@ -187,5 +187,10 @@ pyrightconfig.json
 *.csv
 *.html
 test.py
+*.jpg
+*.zip
+*.burp
+*.pdf
+*.json
 
 # End of https://www.toptal.com/developers/gitignore/api/python,dotenv,text
