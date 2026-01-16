@@ -135,19 +135,36 @@ def create_and_launch_scan(
             }
         }
     elif method.lower() in ["http", "https"]:
-        credentials = {
-            "add": {
-                "Plaintext Authentication": {
-                    "HTTP": [
-                        {
-                            "auth_method": "Automatic authentication",
-                            "username": username,
-                            "password": password,
-                        }
-                    ]
+        if port == 22:
+            credentials = {
+                "add": {
+                    "Plaintext Authentication": {
+                        "HTTP": [
+                            {
+                                "auth_method": "Automatic authentication",
+                                "username": username,
+                                "password": password,
+                            }
+                        ]
+                    }
                 }
             }
-        }
+        else:
+            credentials = {
+                "add": {
+                    "Miscellaneous": {
+                        "Palo Alto Networks PAN-OS": [
+                            {
+                                "username": username,
+                                "password": password,
+                                "https": "yes",
+                                "verify_ssl": "no",
+                                "port": port,
+                            }
+                        ]
+                    }
+                }
+            }
     elif method.lower() == "telnet":
         credentials = {
             "add": {
@@ -188,22 +205,6 @@ def create_and_launch_scan(
                         {
                             "username": username,
                             "password": password,
-                        }
-                    ]
-                }
-            }
-        }
-    elif method.lower() == "panos":
-        credentials = {
-            "add": {
-                "Miscellaneous": {
-                    "Palo Alto Networks PAN-OS": [
-                        {
-                            "username": username,
-                            "password": password,
-                            "https": "yes",
-                            "verify_ssl": "no",
-                            "port": port,
                         }
                     ]
                 }
