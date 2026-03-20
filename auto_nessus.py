@@ -18,7 +18,6 @@ SCAN_UUID_DICT = {
     "web": "c3cbcd46-329f-a9ed-1077-554f8c2af33d0d44f09d736969bf",
     "advanced": "ad629e16-03b6-8c1d-cef6-ef8c9dd3c658d24bd260ef5f9e66",
 }
-BASIC_SCAN_UUID = "731a8e52-3ea6-a291-ec0a-d2ff0619c19d7bd788d6be818b65"
 
 # Initialize logger
 logger = logging.getLogger()
@@ -46,7 +45,7 @@ def main(args):
         return
 
     if not args.no_save:
-        logger.info(f"Scan reports will be downloaed to directory {args.name}")
+        logger.info(f"Scan reports will be downloaded to directory {args.name}")
         os.makedirs(args.name, exist_ok=True)
 
     # Lower all column names
