@@ -25,7 +25,7 @@ pip install -r requirements.txt
 
 ## Configuration
 
-Create a `.env` file in the project root with your Nessus API credentials:
+Go to [API keys](https://localhost:8834/#/settings/my-account/api-keys) to create your Nessus API keys. Create a `.env` file with your Nessus API keys:
 
 ```env
 ACCESS_KEY=your_nessus_access_key
