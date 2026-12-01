@@ -41,8 +41,7 @@ def main(args):
 
 
 def download_scans(download_dir, args):
-    """Download .nessus scan files using pytenable, filtered by date range.
-
+    """
     Args:
         download_dir (str): Directory to save downloaded .nessus files
         args: Parsed argparse namespace with scan_type, days_back, and name
