@@ -6,3 +6,5 @@ python-dotenv
 coloredlogs
 colorama
 unidecode
+nessus-file-reader
+xlsxwriter

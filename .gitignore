@@ -192,5 +192,6 @@ test.py
 *.burp
 *.pdf
 *.json
+*.nessus
 
 # End of https://www.toptal.com/developers/gitignore/api/python,dotenv,text
